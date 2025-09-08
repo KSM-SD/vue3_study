@@ -4,6 +4,8 @@ import { getPostById, updatePost } from '@/api/posts';
 import { ref } from 'vue';
 import PostForm from '@/components/posts/PostForm.vue';
 import { useAlert } from '@/composables/alert';
+import AppError from '@/components/app/AppError.vue';
+import AppLoading from '@/components/app/AppLoading.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -14,18 +16,28 @@ const form = ref({
   content: null,
 });
 
+const error = ref(null);
+const loading = ref(false);
+
+const editError = ref(null);
+const editLoading = ref(false);
+
 const goDetailPage = () => {
   router.push({ name: 'PostDetail', params: { id: route.params.id } });
 };
 
 const fetchPost = async () => {
   try {
+    loading.value = true;
     const { data } = await getPostById(id);
     console.log(data);
     setForm(data);
-  } catch (error) {
-    console.error('Error fetching post:', error);
+  } catch (err) {
+    console.error('Error fetching post:', err);
+    error.value = err;
     vAlert('네트워크 오류!');
+  } finally {
+    loading.value = false;
   }
 };
 
@@ -42,6 +54,7 @@ fetchPost();
 const edit = async () => {
   // 수정 로직 구현
   try {
+    editLoading.value = true;
     const updateData = {
       title: form.value.title,
       content: form.value.content,
@@ -54,7 +67,10 @@ const edit = async () => {
     vSuccess('수정이 완료되었습니다.');
   } catch (error) {
     console.error('Error editing post:', error);
+    editError.value = error;
     vAlert(error.message, 'error');
+  } finally {
+    editLoading.value = false;
   }
 };
 
@@ -63,9 +79,15 @@ const { vAlert, vSuccess } = useAlert();
 </script>
 
 <template>
-  <div>
+  <AppLoading v-if="loading"></AppLoading>
+
+  <AppError v-else-if="error" :message="error.value"></AppError>
+
+  <div v-else>
     <h2>게시글 수정</h2>
     <hr class="my-4" />
+    <AppError v-if="editError" :message="editError.message"></AppError>
+
     <PostForm
       v-model:title="form.title"
       v-model:content="form.content"
@@ -79,7 +101,16 @@ const { vAlert, vSuccess } = useAlert();
         >
           취소
         </button>
-        <button class="btn btn-primary">수정</button>
+        <button type="submit" class="btn btn-primary" :disabled="editLoading">
+          <template v-if="editLoading">
+            <span
+              class="spinner-grow spinner-grow-sm"
+              aria-hidden="true"
+            ></span>
+            <span role="status"> Loading...</span>
+          </template>
+          <template v-else>수정</template>
+        </button>
       </template>
     </PostForm>
   </div>

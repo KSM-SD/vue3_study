@@ -3,6 +3,7 @@ import { useRouter, useRoute } from 'vue-router';
 import { deletePost, getPostById, getPosts } from '@/api/posts';
 import { ref, computed, watch } from 'vue';
 import dayjs from 'dayjs';
+import AppError from '@/components/app/AppError.vue';
 
 const router = useRouter();
 const route = useRoute();
@@ -33,6 +34,9 @@ const post = ref({
 // 로딩 상태와 에러 상태 추가
 const loading = ref(false);
 const error = ref(null);
+
+const removeError = ref(null);
+const removeLoading = ref(false);
 
 // 모든 게시글 목록을 저장할 ref
 const allPosts = ref([]);
@@ -150,10 +154,14 @@ const remove = async () => {
     if (confirm('삭제 하시겠습니까?') === false) {
       return;
     }
+    removeLoading.value = true;
     await deletePost(id.value);
     router.push({ name: 'PostList' });
   } catch (error) {
+    removeError.value = error;
     console.error('Error deleting post:', error);
+  } finally {
+    removeLoading.value = false;
   }
 };
 
@@ -190,11 +198,14 @@ const goToNextPost = () => {
     <!--    </div>-->
 
     <!-- 게시글 내용 -->
+
     <div v-else>
       <h2>{{ post.title || '제목 없음' }}</h2>
       <p>{{ post.content || '내용 없음' }}</p>
       <p class="text-muted">{{ post.createdAt || '날짜 정보 없음' }}</p>
       <hr class="my-4" />
+      <AppError v-if="removeError" :message="removeError.message"></AppError>
+
       <div class="row">
         <div class="col-auto">
           <button
@@ -224,7 +235,20 @@ const goToNextPost = () => {
           </button>
         </div>
         <div class="col-auto">
-          <button class="btn btn-outline-danger" @click="remove">삭제</button>
+          <button
+            class="btn btn-outline-danger"
+            @click="remove"
+            :disabled="removeLoading"
+          >
+            <template v-if="removeLoading">
+              <span
+                class="spinner-grow spinner-grow-sm"
+                aria-hidden="true"
+              ></span>
+              <span role="status"> Loading...</span>
+            </template>
+            <template v-else>삭제</template>
+          </button>
         </div>
       </div>
 

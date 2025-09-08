@@ -4,6 +4,8 @@ import { getPosts } from '@/api/posts';
 import { useRouter } from 'vue-router';
 import PostModal from '@/components/posts/PostModal.vue';
 import dayjs from 'dayjs';
+import AppLoading from '@/components/app/AppLoading.vue';
+import AppError from '@/components/app/AppError.vue';
 
 const allPosts = ref([]);
 const posts = ref([]);
@@ -12,6 +14,9 @@ const currentPage = ref(1);
 const limit = 5;
 
 const totalCount = ref(0);
+
+const error = ref(null);
+const loading = ref(false);
 
 // 검색을 위한 params 객체
 const params = ref({
@@ -47,6 +52,7 @@ const nextPost = computed(() => {
 
 const fetchPosts = async () => {
   try {
+    loading.value = true;
     // 검색 파라미터 구성
     const searchParams = {
       _sort: 'createdAt',
@@ -66,9 +72,13 @@ const fetchPosts = async () => {
 
     // 클라이언트 사이드에서 페이징 처리
     updateDisplayedPosts();
-  } catch (error) {
-    console.error('Error fetching posts:', error);
+  } catch (err) {
+    console.error('Error fetching posts:', err);
+    error.value = err;
+
     return;
+  } finally {
+    loading.value = false;
   }
 };
 
@@ -188,84 +198,91 @@ const openModal = ({ title, content, createdAt }) => {
     </form>
     <hr class="my-4" />
 
-    <!-- 검색 결과 정보 -->
-    <div
-      v-if="params.title_like && params.title_like.trim() !== ''"
-      class="alert alert-info mb-3"
-    >
-      <strong>검색 결과:</strong> "{{ params.title_like }}"에 대한 검색 결과
-      {{ totalCount }}개를 찾았습니다.
-    </div>
+    <AppLoading v-if="loading"></AppLoading>
 
-    <!-- 검색 결과가 없을 때 -->
-    <div
-      v-if="
-        posts.length === 0 &&
-        params.title_like &&
-        params.title_like.trim() !== ''
-      "
-      class="alert alert-warning"
-    >
-      <strong>검색 결과가 없습니다.</strong> "{{ params.title_like }}"에
-      해당하는 게시글이 없습니다. 다른 검색어를 시도해보세요.
-    </div>
+    <AppError v-else-if="error" :message="error.value"></AppError>
 
-    <!-- 일반적으로 게시글이 없을 때 -->
-    <div v-else-if="posts.length === 0" class="alert alert-warning">
-      게시글이 없습니다.
-    </div>
-    <div v-else class="row">
-      <div v-for="post in posts" :key="post.id" class="col-md-4 mb-3">
-        <div class="card" @click="goPage(post)" style="cursor: pointer">
-          <div class="card-body">
-            <h5 class="card-title">{{ post.title || '제목 없음' }}</h5>
-            <p class="card-text">{{ post.content || '내용 없음' }}</p>
-            <small class="text-muted">{{
-              post.createdAt
-                ? dayjs(post.createdAt).format('YYYY.MM.DD HH:mm')
-                : '날짜 정보 없음'
-            }}</small>
-          </div>
-          <div class="card-footer">
-            <div class="d-flex flex-row-reverse">
-              <button
-                class="btn btn-outline-primary btn-sm"
-                @click.stop="openModal(post)"
-              >
-                <i class="bi bi-bookmark"></i>
-              </button>
+    <template v-else>
+      <!-- 검색 결과 정보 -->
+      <div
+        v-if="params.title_like && params.title_like.trim() !== ''"
+        class="alert alert-info mb-3"
+      >
+        <strong>검색 결과:</strong> "{{ params.title_like }}"에 대한 검색 결과
+        {{ totalCount }}개를 찾았습니다.
+      </div>
+
+      <!-- 검색 결과가 없을 때 -->
+      <div
+        v-if="
+          posts.length === 0 &&
+          params.title_like &&
+          params.title_like.trim() !== ''
+        "
+        class="alert alert-warning"
+      >
+        <strong>검색 결과가 없습니다.</strong> "{{ params.title_like }}"에
+        해당하는 게시글이 없습니다. 다른 검색어를 시도해보세요.
+      </div>
+
+      <!-- 일반적으로 게시글이 없을 때 -->
+      <div v-else-if="posts.length === 0" class="alert alert-warning">
+        게시글이 없습니다.
+      </div>
+      <div v-else class="row">
+        <div v-for="post in posts" :key="post.id" class="col-md-4 mb-3">
+          <div class="card" @click="goPage(post)" style="cursor: pointer">
+            <div class="card-body">
+              <h5 class="card-title">{{ post.title || '제목 없음' }}</h5>
+              <p class="card-text">{{ post.content || '내용 없음' }}</p>
+              <small class="text-muted">{{
+                post.createdAt
+                  ? dayjs(post.createdAt).format('YYYY.MM.DD HH:mm')
+                  : '날짜 정보 없음'
+              }}</small>
+            </div>
+            <div class="card-footer">
+              <div class="d-flex flex-row-reverse">
+                <button
+                  class="btn btn-outline-primary btn-sm"
+                  @click.stop="openModal(post)"
+                >
+                  <i class="bi bi-bookmark"></i>
+                </button>
+              </div>
             </div>
           </div>
         </div>
       </div>
-    </div>
 
-    <div class="text-center mt-3">
-      <small class="text-muted">
-        총 {{ totalCount }}개의 게시글 중 {{ (currentPage - 1) * limit + 1 }}-{{
-          Math.min(currentPage * limit, totalCount)
-        }}번째 표시
-      </small>
-    </div>
+      <div class="text-center mt-3">
+        <small class="text-muted">
+          총 {{ totalCount }}개의 게시글 중
+          {{ (currentPage - 1) * limit + 1 }}-{{
+            Math.min(currentPage * limit, totalCount)
+          }}번째 표시
+        </small>
+      </div>
 
-    <!-- 페이징 컴포넌트 -->
-    <AppPagination
-      :total-items="totalCount"
-      :items-per-page="limit"
-      :current-page="currentPage"
-      :pages-per-group="5"
-      @page-change="goToPage"
-    />
+      <!-- 페이징 컴포넌트 -->
+      <AppPagination
+        :total-items="totalCount"
+        :items-per-page="limit"
+        :current-page="currentPage"
+        :pages-per-group="5"
+        @page-change="goToPage"
+      />
 
-    <Teleport to="#modal">
-      <PostModal
-        v-model="show"
-        :title="modalTitle"
-        :content="modalContent"
-        :created-at="modalCreatedAt"
-      >
-      </PostModal>
-    </Teleport>
+      <Teleport to="#modal">
+        <PostModal
+          v-model="show"
+          :title="modalTitle"
+          :content="modalContent"
+          :created-at="modalCreatedAt"
+        >
+        </PostModal>
+      </Teleport>
+    </template>
     <template v-if="selectedPost">
       <hr class="my-5" />
 
